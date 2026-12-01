@@ -91,6 +91,8 @@ protocol WindowApi {
   func titlebarDoubleClick() throws
   func setMenuBarMode(enabled: Bool) throws
   func getMenuBarMode() throws -> Bool
+  /// The app's marketing version (CFBundleShortVersionString), e.g. "1.2.0".
+  func getAppVersion() throws -> String
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -153,6 +155,20 @@ class WindowApiSetup {
       }
     } else {
       getMenuBarModeChannel.setMessageHandler(nil)
+    }
+    /// The app's marketing version (CFBundleShortVersionString), e.g. "1.2.0".
+    let getAppVersionChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.protonify.WindowApi.getAppVersion\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      getAppVersionChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.getAppVersion()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      getAppVersionChannel.setMessageHandler(nil)
     }
   }
 }

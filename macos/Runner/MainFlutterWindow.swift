@@ -109,6 +109,10 @@ extension MainFlutterWindow: WindowApi {
     appDelegate.applyMenuBarMode(enabled: enabled)
   }
 
+  func getAppVersion() throws -> String {
+    return Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+  }
+
   func getMenuBarMode() throws -> Bool {
     guard let appDelegate = NSApp.delegate as? AppDelegate else { return false }
     return appDelegate.isMenuBarMode

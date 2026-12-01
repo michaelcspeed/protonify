@@ -8,6 +8,7 @@ import '../ui_state.dart';
 import '../widgets/item_detail.dart';
 import '../widgets/item_list.dart';
 import '../widgets/settings_dialog.dart';
+import '../widgets/update_ui.dart';
 import '../widgets/vault_sidebar.dart';
 
 // Layout breakpoints (logical px of window width).
@@ -46,6 +47,9 @@ class _MainScreenState extends ConsumerState<MainScreen> {
   void initState() {
     super.initState();
     mainShortcutHandler = _onShortcutKey;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) checkForUpdatesOnLaunch(context);
+    });
     Future.microtask(() => ref.read(appStateProvider.notifier).loadVaults());
     _loadWidths();
   }

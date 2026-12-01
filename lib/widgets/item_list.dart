@@ -445,6 +445,9 @@ class _SkeletonList extends StatelessWidget {
   }
 }
 
+/// One highlight at a time across all item rows.
+final _rowHover = HoverGroup();
+
 class _ItemRow extends ConsumerWidget {
   final PassItem item;
   final bool selected;
@@ -473,14 +476,16 @@ class _ItemRow extends ConsumerWidget {
     final c = context.c;
     final sub = _subtitle();
     return HoverBuilder(
+      group: _rowHover,
       builder: (context, hovered) => GestureDetector(
         onTap: () => ref.read(appStateProvider.notifier).selectItem(item),
         onSecondaryTapUp: (d) {
           ref.read(appStateProvider.notifier).selectItem(item);
           showItemContextMenu(context, ref, item, d.globalPosition);
         },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
+        // No fade: a fading-out row next to the newly hovered one reads as
+        // two rows being hovered at once.
+        child: Container(
           margin: const EdgeInsets.symmetric(vertical: 1),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(

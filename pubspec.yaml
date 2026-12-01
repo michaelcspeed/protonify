@@ -2,7 +2,7 @@ name: protonify
 description: "Proton Pass desktop client for macOS"
 publish_to: 'none'
 
-version: 1.2.0+3
+version: 1.2.1+4
 
 environment:
   sdk: ^3.11.4

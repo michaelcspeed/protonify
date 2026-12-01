@@ -8,7 +8,7 @@ Protonify is a thin UI shell around Proton's own [`pass-cli`](https://proton.me/
 
 That means:
 
-- **No network code.** Protonify makes zero HTTP requests of its own. The only process that reaches the internet is `pass-cli`, signed and shipped by Proton.
+- **No network access to your vault.** Everything involving your Proton account goes through `pass-cli`, signed and shipped by Proton. The only network request Protonify makes itself is the update check: it asks GitHub for the latest release of this repository and, if you agree, downloads it. No vault data is involved, and the check can be turned off in Settings.
 - **Your credentials stay with Proton's CLI.** Login, session, and key material live wherever `pass-cli` stores them — Protonify has no access to them.
 - **Auditable surface.** The trust boundary is the official CLI. If you trust `pass-cli`, the additional risk added by Protonify is just "a Flutter app that runs a subprocess and renders the JSON output."
 

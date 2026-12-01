@@ -19,10 +19,23 @@ const double kTrafficLightInset = 78;
 
 // ── Hover ───────────────────────────────────────────────────────────────────
 
+/// Shared by sibling [HoverBuilder]s (rows of one list) so that at most one
+/// of them is ever shown hovered. Each row tracking its own enter/exit could
+/// leave a stale highlight behind when an exit event was missed.
+class HoverGroup extends ValueNotifier<Object?> {
+  HoverGroup() : super(null);
+}
+
 class HoverBuilder extends StatefulWidget {
   final Widget Function(BuildContext context, bool hovered) builder;
   final MouseCursor cursor;
-  const HoverBuilder({super.key, required this.builder, this.cursor = MouseCursor.defer});
+  final HoverGroup? group;
+  const HoverBuilder({
+    super.key,
+    required this.builder,
+    this.cursor = MouseCursor.defer,
+    this.group,
+  });
 
   @override
   State<HoverBuilder> createState() => _HoverBuilderState();
@@ -30,11 +43,52 @@ class HoverBuilder extends StatefulWidget {
 
 class _HoverBuilderState extends State<HoverBuilder> {
   bool _hovered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.group?.addListener(_onGroup);
+  }
+
+  @override
+  void didUpdateWidget(HoverBuilder old) {
+    super.didUpdateWidget(old);
+    if (old.group != widget.group) {
+      old.group?.removeListener(_onGroup);
+      widget.group?.addListener(_onGroup);
+    }
+  }
+
+  @override
+  void dispose() {
+    final g = widget.group;
+    g?.removeListener(_onGroup);
+    if (g != null && g.value == this) g.value = null;
+    super.dispose();
+  }
+
+  // Another member of the group took over (or we were cleared).
+  void _onGroup() {
+    final mine = widget.group!.value == this;
+    if (mine != _hovered) setState(() => _hovered = mine);
+  }
+
+  void _set(bool v) {
+    final g = widget.group;
+    if (g == null) {
+      setState(() => _hovered = v);
+    } else if (v) {
+      g.value = this;
+    } else if (g.value == this) {
+      g.value = null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) => MouseRegion(
         cursor: widget.cursor,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
+        onEnter: (_) => _set(true),
+        onExit: (_) => _set(false),
         child: widget.builder(context, _hovered),
       );
 }
@@ -375,14 +429,16 @@ class AppDialog extends StatelessWidget {
               if (child != null) ...[const SizedBox(height: 16), child!],
               if (actions.isNotEmpty) ...[
                 const SizedBox(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    for (var i = 0; i < actions.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 8),
-                      actions[i],
-                    ],
-                  ],
+                // Wraps onto a second line rather than overflowing when the
+                // buttons are wider than the dialog.
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: actions,
+                  ),
                 ),
               ],
             ],

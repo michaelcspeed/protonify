@@ -11,4 +11,6 @@ abstract class WindowApi {
   void titlebarDoubleClick();
   void setMenuBarMode(bool enabled);
   bool getMenuBarMode();
+  /// The app's marketing version (CFBundleShortVersionString), e.g. "1.2.0".
+  String getAppVersion();
 }

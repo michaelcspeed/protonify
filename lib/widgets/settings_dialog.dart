@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../pass_service.dart';
 import '../setup_state.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../theme.dart';
+import '../update_service.dart';
 import 'ui.dart';
+import 'update_ui.dart';
 
 Future<void> showSettings(BuildContext context) =>
     showDialog(context: context, builder: (_) => const SettingsDialog());
@@ -21,12 +24,47 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
   bool? _sessionHasLock;
   bool _locking = false;
   final _svc = PassService();
+  String _version = '';
+  bool _autoUpdate = true;
+  bool _checkingUpdate = false;
+  String? _updateStatus;
 
   @override
   void initState() {
     super.initState();
     _loadSetting();
     _loadLockStatus();
+    _loadUpdateSettings();
+  }
+
+  Future<void> _loadUpdateSettings() async {
+    try {
+      final version = await windowApi.getAppVersion();
+      final auto = await autoUpdateCheckEnabled();
+      if (mounted) setState(() { _version = version; _autoUpdate = auto; });
+    } catch (_) {}
+  }
+
+  Future<void> _toggleAutoUpdate(bool value) async {
+    setState(() => _autoUpdate = value);
+    (await SharedPreferences.getInstance()).setBool(kAutoUpdateCheckPref, value);
+  }
+
+  Future<void> _checkForUpdate() async {
+    setState(() { _checkingUpdate = true; _updateStatus = null; });
+    try {
+      final update = await UpdateService().check(_version);
+      if (!mounted) return;
+      setState(() {
+        _checkingUpdate = false;
+        _updateStatus = update == null ? 'You’re up to date.' : null;
+      });
+      if (update != null) await promptUpdate(context, update, current: _version);
+    } catch (_) {
+      if (mounted) {
+        setState(() { _checkingUpdate = false; _updateStatus = 'Couldn’t reach GitHub.'; });
+      }
+    }
   }
 
   Future<void> _loadSetting() async {
@@ -124,6 +162,26 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
                       onPressed: _lockNow,
                     )
                   : null,
+            ),
+          ]),
+          const SizedBox(height: 12),
+          _Group(children: [
+            _Row(
+              icon: Icons.update_rounded,
+              title: 'Check for updates automatically',
+              subtitle: 'Asks GitHub for the latest release at launch',
+              trailing: Switch(value: _autoUpdate, onChanged: _toggleAutoUpdate),
+            ),
+            _Row(
+              icon: Icons.info_outline_rounded,
+              title: _version.isEmpty ? 'Protonify' : 'Protonify $_version',
+              subtitle: _updateStatus,
+              trailing: AppButton(
+                label: 'Check now',
+                dense: true,
+                loading: _checkingUpdate,
+                onPressed: _version.isEmpty ? null : _checkForUpdate,
+              ),
             ),
           ]),
           const SizedBox(height: 16),
