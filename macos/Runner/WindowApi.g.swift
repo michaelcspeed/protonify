@@ -87,6 +87,8 @@ class WindowApiPigeonCodec: FlutterStandardMessageCodec, @unchecked Sendable {
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol WindowApi {
   func startDrag() throws
+  /// Runs the user's system double-click-on-titlebar action (zoom/minimise).
+  func titlebarDoubleClick() throws
   func setMenuBarMode(enabled: Bool) throws
   func getMenuBarMode() throws -> Bool
 }
@@ -109,6 +111,20 @@ class WindowApiSetup {
       }
     } else {
       startDragChannel.setMessageHandler(nil)
+    }
+    /// Runs the user's system double-click-on-titlebar action (zoom/minimise).
+    let titlebarDoubleClickChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.protonify.WindowApi.titlebarDoubleClick\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      titlebarDoubleClickChannel.setMessageHandler { _, reply in
+        do {
+          try api.titlebarDoubleClick()
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      titlebarDoubleClickChannel.setMessageHandler(nil)
     }
     let setMenuBarModeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.protonify.WindowApi.setMenuBarMode\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {

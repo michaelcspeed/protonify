@@ -128,6 +128,9 @@ class PassService {
   Future<List<PassItem>> listItems(String vaultName) async {
     final result = await _run([
       'item', 'list', vaultName,
+      // Without this the CLI also returns trashed items, so anything moved
+      // to the trash would reappear on the next reload.
+      '--filter-state', 'active',
       '--output', 'json',
       '--show-secrets',
     ]);
@@ -137,6 +140,18 @@ class PassService {
         .toList();
     items.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     return items;
+  }
+
+  /// Fetches a single item, with secrets. Much cheaper than re-listing a vault.
+  Future<PassItem> viewItem({required String shareId, required String itemId}) async {
+    final result = await _run([
+      'item', 'view',
+      '--share-id', shareId,
+      '--item-id', itemId,
+      '--output', 'json',
+    ]);
+    final data = jsonDecode(result) as Map<String, dynamic>;
+    return PassItem.fromJson((data['item'] ?? data) as Map<String, dynamic>);
   }
 
   Future<void> createLogin({

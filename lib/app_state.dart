@@ -98,35 +98,112 @@ class AppStateNotifier extends StateNotifier<AppState> {
 
   AppStateNotifier() : super(const AppState());
 
+  // Bumped by every full sync; results from an older sync are discarded.
+  int _loadGen = 0;
+  bool _fullSyncRunning = false;
+
+  /// Full sync of every vault. Vaults load in parallel and are merged into
+  /// the list as each one arrives, so small vaults show up without waiting
+  /// for the biggest one, and an existing list stays usable while it
+  /// refreshes (only the very first load shows the skeleton).
   Future<void> loadVaults() async {
-    state = state.copyWith(loadingVaults: true, error: null);
+    final gen = ++_loadGen;
+    _fullSyncRunning = true;
+    state = state.copyWith(
+      loadingVaults: true,
+      loadingItems: state.items.isEmpty,
+      error: null,
+    );
     try {
       final vaults = await _svc.listVaults();
-      state = state.copyWith(vaults: vaults, loadingVaults: false, loadingItems: true);
-      // Load items and folders for every vault in parallel.
-      final itemResults = await Future.wait(
-        vaults.map((v) => _svc.listItems(v.name)),
-      );
-      final folderResults = await Future.wait(
-        vaults.map((v) async {
-          try {
-            return await _svc.listFolders(v.name);
-          } catch (_) {
-            return <Folder>[];
-          }
-        }),
-      );
-      final allItems = itemResults.expand((list) => list).toList()
-        ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-      final allFolders = folderResults.expand((list) => list).toList()
-        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      if (gen != _loadGen) return;
+      state = state.copyWith(vaults: vaults);
+      await Future.wait(vaults.map((v) => _loadVault(v, gen)));
+      if (gen != _loadGen) return;
+      // Drop anything belonging to vaults that no longer exist.
+      final ids = vaults.map((v) => v.shareId).toSet();
       state = state.copyWith(
-        items: allItems,
-        folders: allFolders,
+        items: state.items.where((i) => ids.contains(i.shareId)).toList(),
+        folders: state.folders.where((f) => ids.contains(f.shareId)).toList(),
+        loadingVaults: false,
         loadingItems: false,
       );
     } catch (e) {
+      if (gen != _loadGen) return;
       state = state.copyWith(loadingVaults: false, loadingItems: false, error: e.toString());
+    } finally {
+      if (gen == _loadGen) _fullSyncRunning = false;
+    }
+  }
+
+  /// Fetches one vault's items and folders and merges them into the state.
+  Future<void> _loadVault(Vault v, int gen) async {
+    final itemsF = _svc.listItems(v.name);
+    final foldersF = _svc.listFolders(v.name).then<List<Folder>?>((f) => f).catchError((_) => null);
+    final items = await itemsF;
+    final folders = await foldersF;
+    if (gen != _loadGen) return;
+    final sel = state.selectedItem;
+    state = state.copyWith(
+      items: _sortedItems([...state.items.where((i) => i.shareId != v.shareId), ...items]),
+      folders: folders == null
+          ? null
+          : ([...state.folders.where((f) => f.shareId != v.shareId), ...folders]
+            ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()))),
+      loadingItems: false,
+      // Keep the open item pointing at its refreshed copy.
+      selectedItem: sel != null && sel.shareId == v.shareId
+          ? items.where((i) => i.id == sel.id).firstOrNull
+          : sel,
+    );
+  }
+
+  static List<PassItem> _sortedItems(List<PassItem> items) =>
+      items..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+
+  /// Re-syncs a single vault after a change, instead of all of them.
+  Future<void> reloadVault({String? shareId, String? name}) async {
+    final v = state.vaults.where((v) => v.shareId == shareId || v.name == name).firstOrNull;
+    // A full sync in flight may hold results from before the change; restart it.
+    if (v == null || _fullSyncRunning) return loadVaults();
+    final gen = _loadGen;
+    state = state.copyWith(loadingVaults: true);
+    try {
+      await _loadVault(v, gen);
+    } catch (_) {
+      // The change itself succeeded; the list catches up on the next sync.
+    } finally {
+      if (gen == _loadGen) state = state.copyWith(loadingVaults: false);
+    }
+  }
+
+  /// Re-reads only the folder list of one vault (fast).
+  Future<void> _reloadFolders({String? shareId, String? name}) async {
+    final v = state.vaults.where((v) => v.shareId == shareId || v.name == name).firstOrNull;
+    if (v == null) return loadVaults();
+    final folders = await _svc.listFolders(v.name);
+    state = state.copyWith(
+      folders: [...state.folders.where((f) => f.shareId != v.shareId), ...folders]
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
+    );
+  }
+
+  /// Re-reads a single item after it changed. Falls back to re-syncing its
+  /// vault if the item can't be read on its own.
+  Future<void> _refreshItem(PassItem item) async {
+    try {
+      final fresh = await _svc.viewItem(shareId: item.shareId, itemId: item.id);
+      // Don't lose the folder if the single-item view doesn't report it.
+      if (item.folderId != null && fresh.folderId == null) {
+        await reloadVault(shareId: item.shareId);
+        return;
+      }
+      state = state.copyWith(
+        items: _sortedItems([...state.items.where((i) => i.id != item.id), fresh]),
+        selectedItem: state.selectedItem?.id == item.id ? fresh : state.selectedItem,
+      );
+    } catch (_) {
+      await reloadVault(shareId: item.shareId);
     }
   }
 
@@ -160,18 +237,24 @@ class AppStateNotifier extends StateNotifier<AppState> {
   Future<void> trashItem(PassItem item) async {
     await _svc.trashItem(shareId: item.shareId, itemId: item.id);
     final updated = state.items.where((i) => i.id != item.id).toList();
-    state = state.copyWith(items: updated, selectedItem: null);
+    // Only clear the selection if it is the item that just went away.
+    state = state.selectedItem?.id == item.id
+        ? state.copyWith(items: updated, selectedItem: null)
+        : state.copyWith(items: updated);
   }
 
   Future<void> untrashItem(PassItem item) async {
     await _svc.untrashItem(shareId: item.shareId, itemId: item.id);
-    await loadVaults();
+    await _refreshItem(item);
   }
 
   Future<void> deleteItem(PassItem item) async {
     await _svc.deleteItem(shareId: item.shareId, itemId: item.id);
     final updated = state.items.where((i) => i.id != item.id).toList();
-    state = state.copyWith(items: updated, selectedItem: null);
+    // Only clear the selection if it is the item that just went away.
+    state = state.selectedItem?.id == item.id
+        ? state.copyWith(items: updated, selectedItem: null)
+        : state.copyWith(items: updated);
   }
 
   Future<void> updateItem({
@@ -183,7 +266,7 @@ class AppStateNotifier extends StateNotifier<AppState> {
       itemId: item.id,
       fields: fields,
     );
-    await loadVaults();
+    await _refreshItem(item);
   }
 
   Future<void> createLogin({
@@ -271,7 +354,7 @@ class AppStateNotifier extends StateNotifier<AppState> {
     required String name,
   }) async {
     await _svc.createFolder(vaultName: vaultName, name: name);
-    await loadVaults();
+    await _reloadFolders(name: vaultName);
   }
 
   Future<void> renameFolder({
@@ -283,7 +366,7 @@ class AppStateNotifier extends StateNotifier<AppState> {
       folderId: folder.id,
       name: newName,
     );
-    await loadVaults();
+    await _reloadFolders(shareId: folder.shareId);
   }
 
   Future<void> deleteFolder(Folder folder) async {
@@ -291,7 +374,7 @@ class AppStateNotifier extends StateNotifier<AppState> {
     if (state.selectedFolderId == folder.id) {
       state = state.copyWith(selectedFolderId: null);
     }
-    await loadVaults();
+    await reloadVault(shareId: folder.shareId);
   }
 
   Future<void> moveItemToFolder({
@@ -303,7 +386,7 @@ class AppStateNotifier extends StateNotifier<AppState> {
       itemId: item.id,
       folderId: folderId,
     );
-    await loadVaults();
+    await reloadVault(shareId: item.shareId);
   }
 }
 

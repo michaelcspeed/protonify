@@ -20,6 +20,17 @@ class AppDelegate: FlutterAppDelegate {
 
   override func applicationDidFinishLaunching(_ notification: Notification) {
     super.applicationDidFinishLaunching(notification)
+    restoreMenuBarMode()
+  }
+
+  private var didRestoreMenuBarMode = false
+
+  /// Re-applies the saved menu bar mode at startup. Also called from
+  /// MainFlutterWindow.awakeFromNib, because applicationDidFinishLaunching
+  /// is not reliably delivered to this subclass at launch.
+  func restoreMenuBarMode() {
+    guard !didRestoreMenuBarMode else { return }
+    didRestoreMenuBarMode = true
     if isMenuBarMode {
       applyMenuBarMode(enabled: true)
     }

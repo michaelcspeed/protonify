@@ -8,6 +8,7 @@ import '../models.dart';
 import '../pass_service.dart';
 import '../theme.dart';
 import '../ui_state.dart';
+import 'item_detail.dart';
 import 'ui.dart';
 
 const double _kRowHeight = 52;
@@ -304,12 +305,29 @@ class _ItemListBodyState extends ConsumerState<_ItemListBody> {
     if (items.isEmpty) {
       final notifier = ref.read(appStateProvider.notifier);
       if (state.searchQuery.isNotEmpty) {
+        final filtered = state.selectedCategory != null || state.selectedFolderId != null;
+        final clearSearch = AppButton(label: 'Clear search', onPressed: () => notifier.setSearch(''));
         return _EmptyState(
           icon: Icons.search_off_rounded,
           title: 'No results',
           message: 'Nothing matches “${state.searchQuery}”'
-              '${state.selectedCategory != null || state.selectedFolderId != null ? ' in ${_paneTitle(state)}' : ''}.',
-          action: AppButton(label: 'Clear search', onPressed: () => notifier.setSearch('')),
+              '${filtered ? ' in ${_paneTitle(state)}' : ''}.',
+          // With a category or folder active, offer to search everything
+          // instead; selectCategory(null) drops both and keeps the query.
+          action: filtered
+              ? Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    AppButton.primary(
+                      label: 'Clear filters',
+                      onPressed: () => notifier.selectCategory(null),
+                    ),
+                    clearSearch,
+                  ],
+                )
+              : clearSearch,
         );
       }
       if (state.items.isNotEmpty) {
@@ -457,6 +475,10 @@ class _ItemRow extends ConsumerWidget {
     return HoverBuilder(
       builder: (context, hovered) => GestureDetector(
         onTap: () => ref.read(appStateProvider.notifier).selectItem(item),
+        onSecondaryTapUp: (d) {
+          ref.read(appStateProvider.notifier).selectItem(item);
+          showItemContextMenu(context, ref, item, d.globalPosition);
+        },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 90),
           margin: const EdgeInsets.symmetric(vertical: 1),
@@ -806,7 +828,8 @@ class _CreationFormState extends ConsumerState<_CreationForm> {
           default:
             break;
         }
-        ref.read(appStateProvider.notifier).loadVaults();
+        // Only the vault that received the item needs re-syncing.
+        notifier.reloadVault(name: _selectedVault).catchError((_) {});
       }
       if (mounted) {
         final label = kindOf(widget.type).label;

@@ -7,6 +7,8 @@ import 'package:pigeon/pigeon.dart';
 @HostApi()
 abstract class WindowApi {
   void startDrag();
+  /// Runs the user's system double-click-on-titlebar action (zoom/minimise).
+  void titlebarDoubleClick();
   void setMenuBarMode(bool enabled);
   bool getMenuBarMode();
 }

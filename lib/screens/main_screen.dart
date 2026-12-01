@@ -45,6 +45,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
   @override
   void initState() {
     super.initState();
+    mainShortcutHandler = _onShortcutKey;
     Future.microtask(() => ref.read(appStateProvider.notifier).loadVaults());
     _loadWidths();
   }
@@ -56,8 +57,10 @@ class _MainScreenState extends ConsumerState<MainScreen> {
       _prefs = prefs;
       _sidebarWidth = (prefs.getDouble(_kSidebarPrefKey) ?? _kSidebarDefault)
           .clamp(_kSidebarMin, _kSidebarMax);
-      _listWidth = (prefs.getDouble(_kListPrefKey) ?? _kListDefault)
-          .clamp(_kListMin, _kListMax);
+      _listWidth = (prefs.getDouble(_kListPrefKey) ?? _kListDefault).clamp(
+        _kListMin,
+        _kListMax,
+      );
     });
   }
 
@@ -92,7 +95,8 @@ class _MainScreenState extends ConsumerState<MainScreen> {
   }
 
   void _toggleSidebar() {
-    final visible = ref.read(sidebarOverlayProvider) ||
+    final visible =
+        ref.read(sidebarOverlayProvider) ||
         (_sidebarInlineAvailable && ref.read(sidebarPinnedProvider));
     visible ? _hideSidebar() : _showSidebar();
   }
@@ -115,12 +119,60 @@ class _MainScreenState extends ConsumerState<MainScreen> {
     }
   }
 
+  late final Map<ShortcutActivator, VoidCallback> _shortcuts = {
+    const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _focusSearch,
+    const SingleActivator(LogicalKeyboardKey.keyN, meta: true): () =>
+        openNewItem(context, ref),
+    const SingleActivator(LogicalKeyboardKey.keyR, meta: true): () =>
+        ref.read(appStateProvider.notifier).loadVaults(),
+    const SingleActivator(LogicalKeyboardKey.comma, meta: true): () =>
+        showSettings(context),
+    const SingleActivator(LogicalKeyboardKey.keyS, meta: true, control: true):
+        _toggleSidebar,
+    const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+        moveSelection(ref, 1),
+    const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+        moveSelection(ref, -1),
+    const SingleActivator(LogicalKeyboardKey.escape): _onEscape,
+    const SingleActivator(
+      LogicalKeyboardKey.keyC,
+      meta: true,
+      shift: true,
+    ): () =>
+        copySelectedPassword(context, ref),
+  };
+
+  /// Runs from the app-level Focus in main.dart rather than a
+  /// CallbackShortcuts here: that only fired while focus was inside this
+  /// screen's subtree, which it stops being after an unfocus or a dialog.
+  KeyEventResult _onShortcutKey(KeyEvent e) {
+    // Leave keys alone while a dialog or menu is on top.
+    if (!mounted || ModalRoute.of(context)?.isCurrent == false) {
+      return KeyEventResult.ignored;
+    }
+    for (final entry in _shortcuts.entries) {
+      if (entry.key.accepts(e, HardwareKeyboard.instance)) {
+        entry.value();
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  void dispose() {
+    if (mainShortcutHandler == _onShortcutKey) mainShortcutHandler = null;
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
     final pinned = ref.watch(sidebarPinnedProvider);
     final overlayOpen = ref.watch(sidebarOverlayProvider);
-    final hasSelection = ref.watch(appStateProvider.select((s) => s.selectedItem != null));
+    final hasSelection = ref.watch(
+      appStateProvider.select((s) => s.selectedItem != null),
+    );
 
     // Close the floating sidebar once the user picks a category/folder.
     ref.listen(
@@ -134,23 +186,10 @@ class _MainScreenState extends ConsumerState<MainScreen> {
 
     return Scaffold(
       backgroundColor: c.background,
-      body: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _focusSearch,
-          const SingleActivator(LogicalKeyboardKey.keyN, meta: true): () => openNewItem(context, ref),
-          const SingleActivator(LogicalKeyboardKey.keyR, meta: true): () =>
-              ref.read(appStateProvider.notifier).loadVaults(),
-          const SingleActivator(LogicalKeyboardKey.comma, meta: true): () => showSettings(context),
-          const SingleActivator(LogicalKeyboardKey.keyS, meta: true, control: true): _toggleSidebar,
-          const SingleActivator(LogicalKeyboardKey.arrowDown): () => moveSelection(ref, 1),
-          const SingleActivator(LogicalKeyboardKey.arrowUp): () => moveSelection(ref, -1),
-          const SingleActivator(LogicalKeyboardKey.escape): _onEscape,
-          const SingleActivator(LogicalKeyboardKey.keyC, meta: true, shift: true): () =>
-              copySelectedPassword(context, ref),
-        },
-        child: Focus(
-          autofocus: true,
-          child: LayoutBuilder(builder: (context, box) {
+      body: Focus(
+        autofocus: true,
+        child: LayoutBuilder(
+          builder: (context, box) {
             final w = box.maxWidth;
             _sidebarInlineAvailable = w >= _kWideMin;
             _single = w < _kSplitMin;
@@ -161,11 +200,17 @@ class _MainScreenState extends ConsumerState<MainScreen> {
               // One pane at a time: list, or the selected item.
               content = hasSelection
                   ? ItemDetailPane(leadingInset: true, onBack: _back)
-                  : ItemListPane(leadingInset: true, onShowSidebar: _showSidebar);
+                  : ItemListPane(
+                      leadingInset: true,
+                      onShowSidebar: _showSidebar,
+                    );
             } else {
               final sidebarW = sidebarInline ? _sidebarWidth : 0.0;
               final maxList = w - sidebarW - _kDetailMin - 2;
-              final listW = _listWidth.clamp(_kListMin, maxList.clamp(_kListMin, _kListMax));
+              final listW = _listWidth.clamp(
+                _kListMin,
+                maxList.clamp(_kListMin, _kListMax),
+              );
               final divider = Container(width: 1, color: c.border);
               content = Stack(
                 children: [
@@ -173,7 +218,10 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                     child: Row(
                       children: [
                         if (sidebarInline) ...[
-                          SizedBox(width: sidebarW, child: VaultSidebar(onHide: _hideSidebar)),
+                          SizedBox(
+                            width: sidebarW,
+                            child: VaultSidebar(onHide: _hideSidebar),
+                          ),
                           divider,
                         ],
                         SizedBox(
@@ -247,7 +295,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                 ],
               ],
             );
-          }),
+          },
         ),
       ),
     );

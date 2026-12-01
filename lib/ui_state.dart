@@ -31,3 +31,8 @@ final sidebarPinnedProvider =
 
 /// Sidebar shown as a floating panel (narrow windows, or when unpinned).
 final sidebarOverlayProvider = StateProvider<bool>((ref) => false);
+
+/// Handler for the main screen's keyboard shortcuts, set while that screen is
+/// showing. It is invoked from a Focus above the Navigator (see main.dart) so
+/// the shortcuts work wherever keyboard focus currently is.
+KeyEventResult Function(KeyEvent event)? mainShortcutHandler;

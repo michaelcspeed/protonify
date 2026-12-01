@@ -1,6 +1,7 @@
 // Shared building blocks so every screen looks and behaves the same.
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kDoubleTapSlop, kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -40,16 +41,44 @@ class _HoverBuilderState extends State<HoverBuilder> {
 
 // ── Window drag region ──────────────────────────────────────────────────────
 
-/// Lets the user drag the window by any empty part of [child].
-class DragArea extends StatelessWidget {
+/// Lets the user drag the window by any empty part of [child], and
+/// double-click it to zoom (the system titlebar action).
+class DragArea extends StatefulWidget {
   final Widget child;
   const DragArea({super.key, required this.child});
+
+  @override
+  State<DragArea> createState() => _DragAreaState();
+}
+
+class _DragAreaState extends State<DragArea> {
+  DateTime? _lastTap;
+  Offset _lastPos = Offset.zero;
+
+  // The native titlebar double-click is disabled (it also fired on controls
+  // under the titlebar, such as the search field). A plain tap recognizer
+  // only wins when no child claimed the tap, i.e. on empty space, and unlike
+  // onDoubleTap it doesn't delay taps on the children.
+  void _onTapUp(TapUpDetails d) {
+    final now = DateTime.now();
+    final last = _lastTap;
+    if (last != null &&
+        now.difference(last) < kDoubleTapTimeout &&
+        (d.globalPosition - _lastPos).distance < kDoubleTapSlop) {
+      _lastTap = null;
+      windowApi.titlebarDoubleClick().catchError((_) {});
+    } else {
+      _lastTap = now;
+      _lastPos = d.globalPosition;
+    }
+  }
 
   @override
   Widget build(BuildContext context) => GestureDetector(
         behavior: HitTestBehavior.translucent,
         onPanStart: (_) => windowApi.startDrag().catchError((_) {}),
-        child: child,
+        onTapUp: _onTapUp,
+        child: widget.child,
       );
 }
 

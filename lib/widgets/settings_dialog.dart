@@ -138,6 +138,7 @@ class _SettingsDialogState extends ConsumerState<SettingsDialog> {
               _Shortcut('⇧⌘C', 'Copy password'),
               _Shortcut('⌘R', 'Refresh'),
               _Shortcut('⌃⌘S', 'Toggle sidebar'),
+              _Shortcut('⌘W', 'Close window'),
             ],
           ),
         ],

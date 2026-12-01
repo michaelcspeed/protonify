@@ -151,7 +151,7 @@ class _HeaderActions extends ConsumerWidget {
               );
               if (!context.mounted) return;
               if (v == 'move') _showFolderPicker(context, ref, item);
-              if (v == 'trash') _confirmTrash(context, ref, item);
+              if (v == 'trash') confirmTrashItem(context, ref, item);
             },
           ),
         ),
@@ -159,19 +159,42 @@ class _HeaderActions extends ConsumerWidget {
     );
   }
 
-  PopupMenuItem<String> _menuItem(String value, IconData icon, String label, Color color) =>
-      PopupMenuItem(
-        value: value,
-        height: 36,
-        child: Row(children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 10),
-          Text(label, style: TextStyle(fontSize: 13, color: color)),
-        ]),
-      );
-
   void _edit(BuildContext context) =>
       showDialog(context: context, builder: (_) => NewItemDialog(editItem: item));
+}
+
+PopupMenuItem<String> _menuItem(String value, IconData icon, String label, Color color) =>
+    PopupMenuItem(
+      value: value,
+      height: 36,
+      child: Row(children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 10),
+        Text(label, style: TextStyle(fontSize: 13, color: color)),
+      ]),
+    );
+
+/// Right-click menu for an item, opened at global position [pos].
+Future<void> showItemContextMenu(
+    BuildContext context, WidgetRef ref, PassItem item, Offset pos) async {
+  final c = context.c;
+  // The row may be rebuilt while the menu is open; act from the navigator.
+  final navCtx = Navigator.of(context).context;
+  final v = await showMenu<String>(
+    context: context,
+    position: RelativeRect.fromLTRB(pos.dx, pos.dy, pos.dx, pos.dy),
+    items: [
+      _menuItem('edit', Icons.edit_outlined, 'Edit…', c.onSurface),
+      _menuItem('move', Icons.drive_file_move_outline, 'Move to folder…', c.onSurface),
+      _menuItem('trash', Icons.delete_outline_rounded, 'Move to trash…', c.danger),
+    ],
+  );
+  if (v == null || !navCtx.mounted) return;
+  if (v == 'edit') {
+    showDialog(context: navCtx, builder: (_) => NewItemDialog(editItem: item));
+  }
+  if (v == 'move') _showFolderPicker(navCtx, ref, item);
+  if (v == 'trash') confirmTrashItem(navCtx, ref, item);
 }
 
 Future<void> _showFolderPicker(BuildContext context, WidgetRef ref, PassItem item) async {
@@ -229,7 +252,7 @@ Future<void> _showFolderPicker(BuildContext context, WidgetRef ref, PassItem ite
   }
 }
 
-Future<void> _confirmTrash(BuildContext context, WidgetRef ref, PassItem item) async {
+Future<void> confirmTrashItem(BuildContext context, WidgetRef ref, PassItem item) async {
   final ok = await confirm(
     context,
     title: 'Move “${item.title}” to trash?',
