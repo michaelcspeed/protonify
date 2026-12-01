@@ -624,8 +624,7 @@ class _FieldRowState extends State<_FieldRow> {
       builder: (context, hovered) => GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.copyable ? _copy : null,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
+        child: Container(
           color: hovered && widget.copyable ? c.surfaceVariant.withValues(alpha: 0.45) : Colors.transparent,
           padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
           child: Row(
@@ -785,8 +784,7 @@ class _OtpFieldRowState extends State<_OtpFieldRow> {
       builder: (context, hovered) => GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _copy,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
+        child: Container(
           color: hovered ? c.surfaceVariant.withValues(alpha: 0.45) : Colors.transparent,
           padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
           child: Row(

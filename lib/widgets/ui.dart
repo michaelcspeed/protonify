@@ -19,76 +19,64 @@ const double kTrafficLightInset = 78;
 
 // ── Hover ───────────────────────────────────────────────────────────────────
 
-/// Shared by sibling [HoverBuilder]s (rows of one list) so that at most one
-/// of them is ever shown hovered. Each row tracking its own enter/exit could
-/// leave a stale highlight behind when an exit event was missed.
-class HoverGroup extends ValueNotifier<Object?> {
-  HoverGroup() : super(null);
-}
-
+/// Rebuilds with whether the pointer is over it.
+///
+/// The pointer is only ever in one place, so hover is tracked app-wide: when
+/// one HoverBuilder is entered, every other hovered one is cleared unless it
+/// contains (or is contained by) the new one, e.g. a row and a button inside
+/// it. That way a missed exit event can't leave a second highlight behind.
 class HoverBuilder extends StatefulWidget {
   final Widget Function(BuildContext context, bool hovered) builder;
   final MouseCursor cursor;
-  final HoverGroup? group;
-  const HoverBuilder({
-    super.key,
-    required this.builder,
-    this.cursor = MouseCursor.defer,
-    this.group,
-  });
+  const HoverBuilder({super.key, required this.builder, this.cursor = MouseCursor.defer});
 
   @override
   State<HoverBuilder> createState() => _HoverBuilderState();
 }
 
 class _HoverBuilderState extends State<HoverBuilder> {
+  static final Set<_HoverBuilderState> _active = {};
+
   bool _hovered = false;
 
-  @override
-  void initState() {
-    super.initState();
-    widget.group?.addListener(_onGroup);
+  bool _isInside(_HoverBuilderState other) {
+    var found = false;
+    context.visitAncestorElements((e) {
+      if (e is StatefulElement && identical(e.state, other)) found = true;
+      return !found;
+    });
+    return found;
   }
 
-  @override
-  void didUpdateWidget(HoverBuilder old) {
-    super.didUpdateWidget(old);
-    if (old.group != widget.group) {
-      old.group?.removeListener(_onGroup);
-      widget.group?.addListener(_onGroup);
+  void _enter() {
+    for (final s in _active.toList()) {
+      if (s == this || !s.mounted) {
+        _active.remove(s);
+      } else if (!_isInside(s) && !s._isInside(this)) {
+        _active.remove(s);
+        s.setState(() => s._hovered = false);
+      }
     }
+    _active.add(this);
+    if (!_hovered) setState(() => _hovered = true);
+  }
+
+  void _exit() {
+    _active.remove(this);
+    if (_hovered && mounted) setState(() => _hovered = false);
   }
 
   @override
   void dispose() {
-    final g = widget.group;
-    g?.removeListener(_onGroup);
-    if (g != null && g.value == this) g.value = null;
+    _active.remove(this);
     super.dispose();
-  }
-
-  // Another member of the group took over (or we were cleared).
-  void _onGroup() {
-    final mine = widget.group!.value == this;
-    if (mine != _hovered) setState(() => _hovered = mine);
-  }
-
-  void _set(bool v) {
-    final g = widget.group;
-    if (g == null) {
-      setState(() => _hovered = v);
-    } else if (v) {
-      g.value = this;
-    } else if (g.value == this) {
-      g.value = null;
-    }
   }
 
   @override
   Widget build(BuildContext context) => MouseRegion(
         cursor: widget.cursor,
-        onEnter: (_) => _set(true),
-        onExit: (_) => _set(false),
+        onEnter: (_) => _enter(),
+        onExit: (_) => _exit(),
         child: widget.builder(context, _hovered),
       );
 }
@@ -196,8 +184,7 @@ class AppIconButton extends StatelessWidget {
         cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
         builder: (context, hovered) => GestureDetector(
           onTap: onPressed,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 100),
+          child: Container(
             width: 30,
             height: 30,
             decoration: BoxDecoration(

@@ -117,6 +117,7 @@ class VaultSidebar extends ConsumerWidget {
                   tooltip: 'Settings  ⌘,',
                   onPressed: () => showSettings(context),
                 ),
+                const SizedBox(width: 4),
                 AppIconButton(
                   icon: Icons.refresh_rounded,
                   tooltip: 'Refresh  ⌘R',
@@ -153,9 +154,6 @@ class VaultSidebar extends ConsumerWidget {
   }
 }
 
-/// One highlight at a time across the sidebar tiles.
-final _navHover = HoverGroup();
-
 class _NavTile extends StatelessWidget {
   final IconData icon;
   final Color? iconColor;
@@ -182,7 +180,6 @@ class _NavTile extends StatelessWidget {
     final c = context.c;
     return HoverBuilder(
       cursor: SystemMouseCursors.click,
-      group: _navHover,
       builder: (context, hovered) => GestureDetector(
         onTap: onTap,
         onSecondaryTapDown: onSecondaryTap == null ? null : (d) => onSecondaryTap!(d.globalPosition),

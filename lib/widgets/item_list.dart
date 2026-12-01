@@ -445,9 +445,6 @@ class _SkeletonList extends StatelessWidget {
   }
 }
 
-/// One highlight at a time across all item rows.
-final _rowHover = HoverGroup();
-
 class _ItemRow extends ConsumerWidget {
   final PassItem item;
   final bool selected;
@@ -476,7 +473,6 @@ class _ItemRow extends ConsumerWidget {
     final c = context.c;
     final sub = _subtitle();
     return HoverBuilder(
-      group: _rowHover,
       builder: (context, hovered) => GestureDetector(
         onTap: () => ref.read(appStateProvider.notifier).selectItem(item),
         onSecondaryTapUp: (d) {
